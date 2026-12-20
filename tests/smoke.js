@@ -32,6 +32,37 @@ async function run() {
   const frame = document.createElement("iframe");
   frame.style.cssText = "width:390px;height:844px;border:0;display:block";
   try {
+    const auth = await import("../auth.js");
+    let resendRequest = null;
+    const mockClient = {
+      auth: {
+        resend: async (request) => {
+          resendRequest = request;
+          return { data: {}, error: null };
+        }
+      }
+    };
+    const emailRedirectTo = location.href;
+    await auth.resendSignupConfirmation(mockClient, "smoke@example.test", emailRedirectTo);
+    record("Confirmation resend uses signup mode, the existing email field value, and the current redirect URL",
+      Boolean(resendRequest &&
+        resendRequest.type === "signup" &&
+        resendRequest.email === "smoke@example.test" &&
+        resendRequest.options.emailRedirectTo === emailRedirectTo &&
+        Object.keys(resendRequest).sort().join(",") === "email,options,type" &&
+        Object.keys(resendRequest.options).join(",") === "emailRedirectTo"));
+    record("Unconfirmed email sign-in errors are recognized",
+      auth.isEmailNotConfirmedError({ code: "email_not_confirmed", message: "Email not confirmed" }));
+    const rateLimitError = auth.formatConfirmationResendError({
+      code: "over_email_send_rate_limit",
+      message: "Email rate limit exceeded",
+      status: 429
+    });
+    record("Confirmation resend rate limits are explained",
+      rateLimitError.includes("rate-limiting") && rateLimitError.includes("Email rate limit exceeded"));
+    record("Other Supabase resend errors are surfaced",
+      auth.formatConfirmationResendError({ message: "Invalid email", status: 400 }).includes("Invalid email"));
+
     localStorage.removeItem(storageKey);
     frame.src = `../index.html?smoke=${Date.now()}`;
     document.body.append(frame);

@@ -1,3 +1,9 @@
+import {
+  formatConfirmationResendError,
+  isEmailNotConfirmedError,
+  resendSignupConfirmation
+} from "./auth.js";
+
 const STORAGE_KEY = "principled_planner_v2";
 const HOURS = Array.from({ length: 16 }, (_, index) => `${String(index + 6).padStart(2, "0")}:00`);
 const PRINCIPLES = [
@@ -42,6 +48,9 @@ let toastTimer = null;
 let accountMode = "signin";
 let accountError = "";
 let accountNotice = "";
+let accountEmail = "";
+let emailConfirmationPending = false;
+let confirmationSending = false;
 let shareError = "";
 let shareAssets = { invites: [], publicLinks: [] };
 let managedLinks = {};
@@ -491,6 +500,9 @@ async function handleSessionChange(session) {
   cloudSession = session;
   accountError = "";
   if (session) {
+    accountEmail = "";
+    emailConfirmationPending = false;
+    accountNotice = "";
     try {
       const localKey = `${STORAGE_KEY}:${session.user.id}:${session.user.id}`;
       if (localStorage.getItem(localKey) === null) localStorage.setItem(localKey, JSON.stringify(state));
@@ -877,6 +889,46 @@ function renderArchiveDialog() {
     </div>`;
 }
 
+async function resendConfirmationEmail() {
+  const emailInput = accountDialog.querySelector("#account-email");
+  const email = String(emailInput ? emailInput.value : accountEmail).trim();
+  accountEmail = email;
+  accountError = "";
+  accountNotice = "";
+  if (!email) {
+    accountError = "Enter your email address before requesting another confirmation email.";
+    renderAccountDialog();
+    const field = accountDialog.querySelector("#account-email");
+    if (field) field.focus();
+    return;
+  }
+
+  const restoreFocus = accountDialog.contains(document.activeElement);
+  confirmationSending = true;
+  renderAccountDialog();
+  const pendingButton = accountDialog.querySelector('[data-action="resend-confirmation"]');
+  if (restoreFocus && pendingButton) pendingButton.focus();
+  try {
+    const client = await getClient();
+    const result = await resendSignupConfirmation(client, email, location.href);
+    if (result.error) {
+      accountError = formatConfirmationResendError(result.error);
+    } else {
+      emailConfirmationPending = true;
+      accountNotice = `A confirmation email was sent to ${email}. Click the newest link in that email to confirm your address; older links may no longer work.`;
+    }
+  } catch (error) {
+    accountError = formatConfirmationResendError(error);
+  } finally {
+    confirmationSending = false;
+    renderAccountDialog();
+    if (restoreFocus) {
+      const resendButton = accountDialog.querySelector('[data-action="resend-confirmation"]');
+      if (resendButton) resendButton.focus();
+    }
+  }
+}
+
 function renderAccountDialog() {
   const isConfigured = configured();
   accountDialog.innerHTML = `<div class="dialog-head"><div><h2 id="account-dialog-title">Account & cloud</h2><p>${cloudSession ? `Signed in as ${escapeHtml(cloudSession.user.email || "account")}` : "Your planner works without an account. Cloud sync is optional."}</p></div><button class="icon-button" type="button" data-action="close-account" aria-label="Close account settings">×</button></div>
@@ -889,11 +941,15 @@ function renderAccountDialog() {
         ${!cloudSyncEnabled && activeRole === "owner" ? `<button class="button button-primary" type="button" data-action="sync-local">Sync local planner to cloud</button>` : ""}
         <div class="dialog-actions"><button class="button" type="button" data-action="refresh-cloud">Refresh calendars</button><button class="button button-danger" type="button" data-action="signout">Sign out</button></div>
       ` : `<form class="form-stack" id="account-form" data-auth-mode="${accountMode}">
-        <div class="field-group"><label class="label" for="account-email">Email</label><input class="field" id="account-email" name="email" type="email" autocomplete="email" required ${isConfigured ? "" : "disabled"}></div>
+        <div class="field-group"><label class="label" for="account-email">Email</label><input class="field" id="account-email" name="email" type="email" autocomplete="email" value="${escapeHtml(accountEmail)}" required ${isConfigured ? "" : "disabled"}></div>
         <div class="field-group"><label class="label" for="account-password">Password</label><input class="field" id="account-password" name="password" type="password" autocomplete="${accountMode === "signup" ? "new-password" : "current-password"}" minlength="8" required ${isConfigured ? "" : "disabled"}></div>
         <button class="button button-primary" type="submit" ${isConfigured ? "" : "disabled"}>${accountMode === "signup" ? "Create account" : "Sign in"}</button>
         <button class="text-button" type="button" data-action="toggle-auth">${accountMode === "signup" ? "I already have an account" : "Create a new account"}</button>
       </form>`}
+      ${!cloudSession && emailConfirmationPending ? `<div class="field-group">
+        <button class="button button-quiet" type="button" data-action="resend-confirmation" aria-describedby="resend-confirmation-help" aria-busy="${confirmationSending}" ${isConfigured && !confirmationSending ? "" : "disabled"}>${confirmationSending ? "Sending confirmation email…" : "Resend confirmation email"}</button>
+        <p class="disclaimer" id="resend-confirmation-help">A fresh link will be sent to the email address above. Click the newest link; older links may no longer work.</p>
+      </div>` : ""}
       <div class="dialog-actions"><button class="button small-button" type="button" data-action="export-backup">Export backup</button><button class="button small-button" type="button" data-action="import-backup">Import backup</button><button class="button small-button" type="button" data-action="install-app" id="install-button" ${installPrompt ? "" : "hidden"}>Install app</button></div>
       <p class="disclaimer">Passwords are handled by Supabase Auth. The public anon key is not a service-role secret; private access is enforced by database policies.</p>
       <p class="disclaimer">Install on iPhone/iPad: use Safari's Share menu, then Add to Home Screen. On Android, use the browser menu or the Install app button when offered.</p>
@@ -1495,7 +1551,10 @@ async function handleDocumentClick(event) {
       setCurrentDate(button.dataset.date);
       archiveDialog.close();
     }
+    else if (action === "resend-confirmation") await resendConfirmationEmail();
     else if (action === "toggle-auth") {
+      const emailInput = accountDialog.querySelector("#account-email");
+      if (emailInput) accountEmail = emailInput.value.trim();
       accountMode = accountMode === "signup" ? "signin" : "signup";
       accountError = "";
       renderAccountDialog();
@@ -1703,6 +1762,7 @@ async function handleDocumentSubmit(event) {
       accountNotice = "";
       const data = new FormData(form);
       const email = String(data.get("email") || "").trim();
+      accountEmail = email;
       const password = String(data.get("password") || "");
       const client = await getClient();
       if (form.dataset.authMode === "signup") {
@@ -1713,7 +1773,8 @@ async function handleDocumentSubmit(event) {
         });
         if (result.error) throw result.error;
         if (!result.data.session) {
-          accountNotice = "Account created. Confirm your email, then sign in. Check your inbox for the confirmation message.";
+          emailConfirmationPending = true;
+          accountNotice = "Account created. Confirm your email before signing in. Check your inbox or request a fresh link below; click the newest confirmation link.";
           renderAccountDialog();
         } else {
           cloudSession = result.data.session;
@@ -1722,7 +1783,15 @@ async function handleDocumentSubmit(event) {
         }
       } else {
         const result = await client.auth.signInWithPassword({ email, password });
+        if (result.error && isEmailNotConfirmedError(result.error)) {
+          emailConfirmationPending = true;
+          accountError = "This email has not been confirmed. Resend a confirmation email below, then click the newest link.";
+          renderAccountDialog();
+          return;
+        }
         if (result.error) throw result.error;
+        emailConfirmationPending = false;
+        accountEmail = "";
         cloudSession = result.data.session;
         await handleSessionChange(cloudSession);
         renderAccountDialog();
@@ -1731,7 +1800,7 @@ async function handleDocumentSubmit(event) {
       await submitInvite(form);
     }
   } catch (error) {
-    console.error(`Form "${form.id}" failed.`, error);
+    if (form.id !== "account-form") console.error(`Form "${form.id}" failed.`, error);
     if (form.id === "account-form") {
       accountError = error.message || "Sign-in failed.";
       renderAccountDialog();

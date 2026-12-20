@@ -1,9 +1,10 @@
-const CACHE_NAME = "principled-planner-v4";
+const CACHE_NAME = "principled-planner-v5";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./auth.js",
   "./config.js",
   "./manifest.json",
   "./assets/icon.svg",
