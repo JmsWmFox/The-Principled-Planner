@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#111522">
+    <meta name="description" content="A straightforward day planner shaped by principles, with optional long-range planning, local Decision Checks, cited web research when configured, and sharing.">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Principled Planner">
+    <title>The Principled Planner</title>
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="./assets/icon-192.png">
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./config.js"></script>
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <dialog id="account-dialog" class="dialog" aria-labelledby="account-dialog-title"></dialog>
+    <dialog id="share-dialog" class="dialog dialog-wide" aria-labelledby="share-dialog-title"></dialog>
+    <dialog id="archive-dialog" class="dialog dialog-wide" aria-labelledby="archive-dialog-title"></dialog>
+    <input id="import-file" type="file" accept="application/json,.json" hidden>
+  </body>
+</html>
