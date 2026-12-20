@@ -12,7 +12,7 @@ python -m http.server 4173
 
 Then open `http://localhost:4173`. Planner entries are saved in this browser on this device. Use **Export backup** before clearing browser data or moving to another device.
 
-Open `http://localhost:4173/tests/smoke.html` to run the browser smoke checks. They exercise local planning and PWA assets without contacting Supabase and restore the browser's saved planner data afterward.
+Open `http://localhost:4173/tests/smoke.html` to run the browser smoke checks. They exercise local planning, research provenance, and PWA assets, and restore the browser's saved planner data afterward. With Supabase configured, run them in a signed-out browser profile; the checks do not submit credentials or request live research.
 
 ## Enable accounts and cloud sharing
 

@@ -38,8 +38,23 @@ async function run() {
     await loadFrame(frame);
     const page = frame.contentDocument;
     const view = frame.contentWindow;
-    record("Planner loads without cloud configuration", Boolean(page.querySelector("#decision-check")) &&
-      page.querySelector("#cloud-status").textContent.includes("Local-only"));
+    const cloudConfig = view.PLANNER_CONFIG || {};
+    const hasCloudConfig =
+      /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(String(cloudConfig.supabaseUrl || "")) &&
+      String(cloudConfig.supabaseAnonKey || "").length > 20 &&
+      !String(cloudConfig.supabaseAnonKey).includes("YOUR-SUPABASE");
+    page.querySelector('[data-action="open-account"]').click();
+    const accountDialog = page.querySelector("#account-dialog");
+    if (accountDialog.textContent.includes("Signed in as")) {
+      throw new Error("Sign out before running smoke checks; they modify local planner data.");
+    }
+    const accountSubmit = accountDialog.querySelector("#account-form [type='submit']");
+    const cloudConfigRecognized = accountSubmit &&
+      (hasCloudConfig ? !accountSubmit.disabled :
+        accountSubmit.disabled && page.querySelector("#cloud-status").textContent.includes("Local-only"));
+    accountDialog.close();
+    record("Planner loads and reflects local-only or configured Supabase mode",
+      Boolean(page.querySelector("#decision-check") && cloudConfigRecognized));
     const intro = page.querySelector(".planner-intro");
     const primaryColumn = page.querySelector(".primary-column");
     const optionalTools = page.querySelector(".optional-tools");
@@ -74,9 +89,12 @@ async function run() {
     reviewMode.value = "research";
     reviewMode.dispatchEvent(new view.Event("change", { bubbles: true }));
     const liveModePanel = page.querySelector("#decision-check");
-    record("Live research is explicit and never silently falls back when unconfigured",
+    const researchBlockMessage = hasCloudConfig
+      ? "Sign in to a configured Supabase account"
+      : "needs a configured Supabase project";
+    record("Live research is explicit and never silently falls back while unconfigured or signed out",
       Boolean(liveModePanel.querySelector("#check-form [type='submit']").disabled &&
-        liveModePanel.textContent.includes("needs a configured Supabase project") &&
+        liveModePanel.textContent.includes(researchBlockMessage) &&
         liveModePanel.querySelector(".verdict-top .eyebrow").textContent === "Local heuristic"));
     record("Expanded Decision Check fits the phone viewport",
       view.innerWidth === 390 &&
@@ -163,7 +181,7 @@ async function run() {
     record("Selected-item sharing labels local and sourced reviews distinctly",
       share.textContent.includes("Local heuristic · not current research") &&
         share.textContent.includes("AI-assisted web research · retrieved"));
-    record("Sharing stays unavailable without Supabase configuration",
+    record("Sharing stays unavailable until a configured account is signed in",
       share.open && share.textContent.includes("Sign in to a configured Supabase project") &&
       share.querySelector("#invite-form button").disabled &&
       share.querySelector('[data-action="create-public"]').disabled);
