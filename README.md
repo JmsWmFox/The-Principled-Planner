@@ -58,7 +58,9 @@ To publish this repository with GitHub Pages after the changes are merged to `ma
 
 For another static host, set the repository root as the publish directory and leave the build command empty. Use the full hosted app URL when configuring Supabase Auth redirects; for the Edge Function's `PLANNER_ALLOWED_ORIGINS`, use the site's origin only (for example, `https://jmswmfox.github.io`, without the repository path). `config.js` is public browser code: only configure the Supabase anon/publishable key there. Do not put service-role or Perplexity keys in the static site. No hosting or Supabase service is configured by these instructions.
 
-No license has been selected or included. Choose a license before inviting others to reuse or redistribute this project.
+## License
+
+This project is dedicated to the public domain under [CC0 1.0 Universal](LICENSE), to the extent permitted by law. If a waiver is ineffective, CC0 provides a fallback license. This applies only to material the project contributors have the right to dedicate; it does not grant trademark, patent, or third-party rights. See the [CC0 legal code](https://creativecommons.org/publicdomain/zero/1.0/legalcode) for full terms.
 
 ## Install on a phone
 
